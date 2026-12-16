@@ -103,7 +103,7 @@ func TestServer_InFlightRequestsComplete(t *testing.T) {
 	// Use a mock with delay to simulate slow endpoint
 	cm := &mockConfigManager{
 		config: map[string]any{"test": "data"},
-		delay:  50 * time.Millisecond, // Simulate slow request
+		delay:  500 * time.Millisecond, // Simulate slow request
 	}
 	s := NewServer(cm, "18081", "test-token", []string{}, []string{}, logger)
 
@@ -130,18 +130,18 @@ func TestServer_InFlightRequestsComplete(t *testing.T) {
 		close(reqDone)
 	}()
 
-	// Give request time to start (but not complete - it needs 50ms), then stop server
-	time.Sleep(10 * time.Millisecond)
+	// Give request time to start (but not complete - it needs 500ms), then stop server
+	time.Sleep(100 * time.Millisecond)
 
 	if err := s.Stop(); err != nil {
 		t.Errorf("Server.Stop() error = %v", err)
 	}
 
-	// Verify request completed (graceful shutdown should wait for it)
+	// Stop must not return before the request is served; the margin only covers
+	// the client reading the response
 	select {
 	case <-reqDone:
-		// Success - in-flight request completed before shutdown finished
-	case <-time.After(2 * time.Second):
-		t.Error("In-flight request did not complete before shutdown timeout")
+	case <-time.After(100 * time.Millisecond):
+		t.Error("Stop() returned before the in-flight request completed")
 	}
 }
