@@ -92,7 +92,8 @@ func (s *Server) Start(ctx context.Context) error {
 	<-serverCtx.Done()
 	s.logger.Println("Shutting down proxy server...")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// 4s: api and proxy drain in turn, within the default 10s container stop timeout
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 
 	if err := s.httpServer.Shutdown(shutdownCtx); err != nil {

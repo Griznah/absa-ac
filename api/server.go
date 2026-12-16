@@ -138,7 +138,8 @@ func (s *Server) Start(ctx context.Context) error {
 	s.logger.Println("Shutting down API server...")
 
 	// Initiate graceful shutdown
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// 4s: api and proxy drain in turn, within the default 10s container stop timeout
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 
 	if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
@@ -153,7 +154,7 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 // Stop gracefully shuts down the HTTP server
-// Allows in-flight requests up to 30 seconds to complete
+// Allows in-flight requests up to 4 seconds to complete
 // Called by main bot during shutdown sequence
 func (s *Server) Stop() error {
 	s.cancelMu.Lock()

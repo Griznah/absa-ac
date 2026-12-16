@@ -56,6 +56,10 @@ elif ! grep -Fq "[WARNING] ALLOW_CORS_ANY=true" out.log; then
   echo "[FAIL] Did not log bold warning for dev flag."
   cat out.log
   ret=1
+elif ! grep -Fq "failed to open Discord connection" out.log; then
+  echo "[FAIL] Startup did not get as far as connecting to Discord."
+  cat out.log
+  ret=1
 else
   echo "[PASS] Passed CORS validation and logged warning with '*' and dev flag."
 fi
