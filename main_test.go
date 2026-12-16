@@ -1615,7 +1615,13 @@ func TestConfigManager_DebounceConcurrentWrites(t *testing.T) {
 			}
 
 			data, _ := json.Marshal(newConfig)
-			os.WriteFile(configPath, data, 0644)
+			// Rename over the config so concurrent writers cannot interleave.
+			tmp := fmt.Sprintf("%s.%d", configPath, idx)
+			if err := os.WriteFile(tmp, data, 0644); err != nil {
+				t.Errorf("write %s: %v", tmp, err)
+			} else if err := os.Rename(tmp, configPath); err != nil {
+				t.Errorf("rename %s: %v", tmp, err)
+			}
 			cm.checkAndReloadIfNeeded()
 			done <- true
 		}(i)
