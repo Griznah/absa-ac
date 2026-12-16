@@ -72,9 +72,14 @@ func (s *Server) Start(ctx context.Context) error {
 	// This allows Stop() to cancel it without needing access to the caller's context
 	serverCtx, serverCancel := context.WithCancel(ctx)
 
+	defer serverCancel()
+
+	// Add under the lock that publishes cancel, so Stop's Wait is ordered after it
 	s.cancelMu.Lock()
 	s.cancel = serverCancel
+	s.wg.Add(1)
 	s.cancelMu.Unlock()
+	defer s.wg.Done() // released once Shutdown has returned, which Stop waits for
 
 	// Set up router with middleware
 	mux := http.NewServeMux()
@@ -117,9 +122,9 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusMovedPermanently))
 
 	// Start server in background
-	s.wg.Add(1)
+	served := make(chan struct{})
 	go func() {
-		defer s.wg.Done()
+		defer close(served)
 		s.logger.Printf("API server listening on %s", s.httpServer.Addr)
 
 		// ListenAndServe blocks until server shutdown
@@ -133,7 +138,8 @@ func (s *Server) Start(ctx context.Context) error {
 	s.logger.Println("Shutting down API server...")
 
 	// Initiate graceful shutdown
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// 4s: api and proxy drain in turn, within the default 10s container stop timeout
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 
 	if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
@@ -141,14 +147,14 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	// Wait for server goroutine to finish
-	s.wg.Wait()
+	<-served
 	s.logger.Println("API server stopped")
 
 	return nil
 }
 
 // Stop gracefully shuts down the HTTP server
-// Allows in-flight requests up to 30 seconds to complete
+// Allows in-flight requests up to 4 seconds to complete
 // Called by main bot during shutdown sequence
 func (s *Server) Stop() error {
 	s.cancelMu.Lock()
@@ -157,7 +163,7 @@ func (s *Server) Stop() error {
 	}
 	s.cancelMu.Unlock()
 
-	// Wait for Start goroutine to finish (which handles the shutdown)
+	// Wait for Start to return (it handles the shutdown)
 	s.wg.Wait()
 
 	return nil

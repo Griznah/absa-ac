@@ -62,7 +62,9 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.cancelMu.Lock()
 	s.cancel = serverCancel
+	s.wg.Add(1) // under the lock, so Stop's Wait is ordered after it
 	s.cancelMu.Unlock()
+	defer s.wg.Done() // released once Shutdown has returned, which Stop waits for
 
 	mux := http.NewServeMux()
 
@@ -77,9 +79,9 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.httpServer.Handler = handler
 
-	s.wg.Add(1)
+	served := make(chan struct{})
 	go func() {
-		defer s.wg.Done()
+		defer close(served)
 		s.logger.Printf("Proxy server listening on %s", s.httpServer.Addr)
 
 		if err := s.httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -90,14 +92,15 @@ func (s *Server) Start(ctx context.Context) error {
 	<-serverCtx.Done()
 	s.logger.Println("Shutting down proxy server...")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// 4s: api and proxy drain in turn, within the default 10s container stop timeout
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 
 	if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("proxy server shutdown failed: %w", err)
 	}
 
-	s.wg.Wait()
+	<-served
 	s.logger.Println("Proxy server stopped")
 
 	return nil
