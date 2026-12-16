@@ -17,7 +17,7 @@ Discord bot for monitoring and displaying status information for Assetto Corsa r
 
 ## Prerequisites
 
-- **Go 1.27.1** or later
+- **Go 1.27.5** or later
 - Discord bot token ([Discord Developer Portal](https://discord.com/developers/applications))
 - config.json file (optional at startup — the bot starts and waits for one; see Configuration section below)
 
